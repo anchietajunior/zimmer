@@ -15,11 +15,11 @@ zimmer chains local agent CLIs (Claude Code, Codex, Gemini, or any command) into
  blog  ~/dev/blog
    seo-tags     simple    ✓ Plan ── ✗ Code ── ○ Review                                   failed
 
- enter open   n new task   r new run here   / jump   e workflows   p add project   q quit
+ enter open   n new task   r new run here   w new workspace   e workflows   / jump   p add project   q quit
 ```
 
 > **Status:** v0.1. Runs on macOS and Linux (Windows through WSL). Built with Go, [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
-> **Not built yet:** the [Builder](#builder) (`e` in the TUI), `zimmer new --from`, and `e` to edit a waiting step. Until then, use `zimmer step add`, `zimmer edit`, or edit the files.
+> **Not built yet:** `zimmer new --from`, and `e` to edit a waiting step.
 
 ## If you are an agent
 
@@ -41,7 +41,7 @@ zimmer chains local agent CLIs (Claude Code, Codex, Gemini, or any command) into
 | **artifact** | What a finished step hands to the steps after it: the agent's final answer, saved as Markdown. |
 | **run** | One execution of a workflow on one task, in one workspace. Stored on disk, so you can read it, edit it, and resume it. |
 
-Steps run in order, one at a time, in the workspace directory. Many workspaces can run at the same time; each workspace runs one workflow at a time.
+Steps run in the order of the file, one at a time, in the workspace directory. The step after a step is its **next step**; the [Builder](#builder) changes it by moving steps. Many workspaces can run at the same time; each workspace runs one workflow at a time.
 
 ## Quick start
 
@@ -56,9 +56,12 @@ zimmer                                       # later: open the TUI on all projec
 ## Install
 
 ```sh
-go install github.com/anchietajunior/zimmer@latest   # when the repository is on GitHub
+brew install anchietajunior/tap/zimmer               # macOS and Linux; builds from source with Go
+go install github.com/anchietajunior/zimmer@latest
 go build -o ~/.local/bin/zimmer .                    # from a clone
 ```
+
+`zimmer version` prints the installed version. To upgrade: `brew update && brew upgrade zimmer`.
 
 ## Files
 
@@ -182,8 +185,10 @@ Step config:
 
 | Key | Required | Meaning |
 |-----|----------|---------|
+| `description` | no | One line for humans about the step. The agent does not receive it. |
 | `agent` | yes, unless `run` is set | Agent id from `agents.md`. |
 | `model` | when the agent has no default | Passed as is to the agent CLI. zimmer does not check model names. |
+| `effort` | when the agent uses `{{effort}}` and has no default | Passed as is to the agent CLI, for example `low`, `medium`, `high`, `xhigh`, `max`. A step with `effort` needs an agent whose args use `{{effort}}`. |
 | `artifact` | no | What the step must hand to later steps. |
 | `run` | no | Shell command run with `sh -c` in place of an agent. Makes it a shell step. |
 | `timeout` | no | Stop the step after this time (`30m`, `2h`). No limit when absent. |
@@ -225,7 +230,7 @@ zimmer does not expand placeholders inside `run`, so an artifact never reaches a
 Three ways, all writing the same `.md` file:
 
 1. **Builder:** press `e` in the TUI overview, pick a workflow (or `n` for a new one), and edit it as boxes. See [Builder](#builder).
-2. **Describe it to an agent:** `zimmer new review-heavy --from "Plan with Opus, code with Codex, two reviews with Fable, then apply the reviews"`. zimmer gives the first agent in `agents.md` (or `--agent <id>`) the workflow format and your agent list, saves the draft, runs `check`, and opens the builder on it.
+2. **Describe it to an agent** (not built yet): `zimmer new review-heavy --from "Plan with Opus, code with Codex, two reviews with Fable, then apply the reviews"`. zimmer gives the first agent in `agents.md` (or `--agent <id>`) the workflow format and your agent list, saves the draft, runs `check`, and opens the builder on it.
 3. **Commands or an editor:** `zimmer step add`, `zimmer step rm`, `zimmer edit`. See [Commands](#commands).
 
 ## Agents format
@@ -236,15 +241,17 @@ Three ways, all writing the same `.md` file:
 ## claude
 ```yaml
 command: claude
-args: [-p, --model, "{{model}}", --permission-mode, auto, "{{prompt}}"]
+args: [-p, --model, "{{model}}", --effort, "{{effort}}", --permission-mode, auto, "{{prompt}}"]
 model: opus
+effort: high
 ```
 
 ## codex
 ```yaml
 command: codex
-args: [exec, -m, "{{model}}", -s, workspace-write, -o, "{{artifact_file}}", "{{prompt}}"]
+args: [exec, -m, "{{model}}", -c, "model_reasoning_effort={{effort}}", -s, workspace-write, -o, "{{artifact_file}}", "{{prompt}}"]
 model: gpt-6-astra
+effort: medium
 ```
 
 ## gemini
@@ -256,14 +263,16 @@ args: [-m, "{{model}}", --approval-mode, auto_edit, -p, "{{prompt}}"]
 ## claude-browser
 ```yaml
 command: claude
-args: [-p, --chrome, --model, "{{model}}", --permission-mode, auto, "{{prompt}}"]
+args: [-p, --chrome, --model, "{{model}}", --effort, "{{effort}}", --permission-mode, auto, "{{prompt}}"]
 model: opus
+effort: high
 ```
 Claude Code with Claude in Chrome turned on. Use it for browser QA steps.
 ````
 
 - `{{prompt}}` becomes the full step prompt, as one argument. zimmer calls the command directly, with no shell, so the prompt needs no quoting.
 - `{{model}}` becomes the step `model`, or the agent `model` when the step sets none.
+- `{{effort}}` becomes the step `effort`, or the agent `effort` when the step sets none. An agent without `{{effort}}` in its args (Gemini above) takes no effort.
 - **Final answer:** when the args use `{{artifact_file}}`, the agent writes its final answer to that file (Codex `-o`). Otherwise the final answer is the agent's stdout. Codex prints progress next to its answer, so use `-o` for Codex.
 - zimmer records stdout and stderr together, in order, for the Live tab.
 - Exit code 0 means the step is done. Any other code fails the step and stops the run.
@@ -361,29 +370,60 @@ The details of one step, on the same screen:
 
 ### Builder
 
-`e` in the overview lists the workflows of the selected project. Enter opens one in the builder:
+`e` in the overview lists the workflows of the selected project, with their step chains. `n` creates a new workflow: a name and a description, saved in `~/.zimmer/workflows/`. Enter or a click opens a workflow in the builder:
 
 ```
- ← Workflows › simple                                                           ✓ saved · valid
+ ← Workflows › simple                                                           ✓ valid
+ Plan, code, review. For small changes.
 
-╭─────────────────────╮     ┏━━━━━━━━━━━━━━━━━━━━━┓     ╭─────────────────────╮
-│ Plan                │     ┃ Code                ┃     │ Code Review         │
-│ claude · opus       │ ──▶ ┃ codex · gpt-6-astra ┃ ──▶ │ claude · fable      │
-╰─────────────────────╯     ┗━━━━━━━━━━━━━━━━━━━━━┛     ╰─────────────────────╯
+     ╭──────────────────────╮     ┏━━━━━━━━━━━━━━━━━━━━━━┓     ╭──────────────────────╮
+     │ Plan                 │ ──▶ ┃ Code                 ┃ ──▶ │ Review               │
+     │ claude · opus        │     ┃ codex · gpt-6-astra  ┃     │ claude · fable       │
+     ╰──────────────────────╯     ┗━━━━━━━━━━━━━━━━━━━━━━┛     ╰──────────────────────╯
 
- Code
-   Agent         codex
-   Model         gpt-6-astra
-   Instructions  Implement this plan on the current branch and open a pull request.
+ Code  id code
+   Agent         codex · gpt-6-astra
+   Effort        medium (agent default)
+   Artifact      Summary of the changes, the files changed, and the tests that ran.
+   Instructions  Implement this plan in the current directory. Leave the changes uncommitted.
                  {{plan}}
-   Artifact      PR URL, summary of the changes, tests that ran.
+   Next step     Review
 
- a add step   enter edit   x delete   shift+←/→ move   esc back
+ enter or click: edit step   a add step after the selected one   x delete   ←/→ step   esc back
 ```
 
-- The panel under the boxes shows the selected step.
-- Enter edits the step in a form: title, agent (picked from `agents.md`), model, instructions (ctrl+e opens `$EDITOR`), artifact.
-- Each change saves the file and runs `check`. A box with an error turns red, and the panel shows the error.
+The panel under the boxes shows the selected step. Enter or a click on a box opens the step form:
+
+```
+ Edit step Code
+
+   Title         Code
+   Description   one line for humans
+   Agent         ‹ codex ›
+   Model         agent default
+   Effort        ‹ agent default ›
+   Instructions  ┃ Implement this plan in the current directory. Leave the changes uncommitted.
+                 ┃
+                 ┃ {{plan}}
+   Artifact      Summary of the changes, the files changed, and the tests that ran.
+   Next step     ‹ Review ›
+
+   Inputs for the instructions: {{task}} {{plan}}
+
+ ctrl+s save   tab next field   ←/→ choose   ctrl+e instructions in $EDITOR   esc cancel
+```
+
+- **Agent** and **Effort** are choices: ←/→ changes them. The agents come from `agents.md`.
+- **Instructions** take several lines; ctrl+e opens them in `$EDITOR`.
+- **Artifact** is what the step hands to the next steps (see [Artifacts](#artifacts)).
+- **Next step** lists the other steps of the workflow and `end of the workflow`. Picking a step moves it to run right after the step you edit; `end of the workflow` moves the step you edit to the end. The field shows only when the workflow has other steps.
+- A shell step shows **Command** in place of Agent, Model, Effort, Instructions and Artifact.
+- Renaming a step changes its id, and zimmer rewrites the `{{<old-id>}}` placeholders of the other steps.
+- Each save writes the file and runs `check`. A box with an error turns red, and the panel lists the errors.
+
+### New workspace
+
+`w` in the overview asks for a name and creates a workspace in the selected project, as `zimmer workspace new` does. zimmer reports the copy files it copied or did not find.
 
 ### Keys and mouse
 
@@ -398,6 +438,7 @@ The details of one step, on the same screen:
 | overview | r | | New run in the selected workspace. |
 | overview | e | | Workflows of the selected project. |
 | overview | p | | Add a project: type its path. |
+| overview | w | | New workspace in the selected project. |
 | workspace | ←/→ | | Select a step. |
 | workspace | e | | Edit the selected waiting step, for this run only. |
 | workspace | s | | Stop the run. |
@@ -406,8 +447,13 @@ The details of one step, on the same screen:
 | step | ↑/↓, PgUp/PgDn | wheel | Scroll. |
 | step | ←/→ | | Previous or next step. |
 | step | r | | Resume the run from this failed step. |
-| builder | a / x | | Add a step after the selected one / delete the selected step. |
-| builder | shift+←/→ | | Move the selected step. |
+| workflows | ↑/↓, enter | click a row | Select a workflow, open it in the builder. |
+| workflows | n | | New workflow. |
+| builder | ←/→, enter | click a box | Select a step, edit it. |
+| builder | a | | Add a step after the selected one. |
+| builder | x, x | | Delete the selected step (x twice). |
+| form | tab / shift+tab | | Next / previous field. |
+| form | ctrl+s | | Save. Enter also saves, except inside Instructions. |
 
 Every mouse action also has a key. The TUI uses UTF-8 box characters and the 16 basic ANSI colors, so it works in any modern terminal: Ghostty, iTerm2, Terminal.app, kitty, WezTerm, Alacritty, Windows Terminal. Mouse clicks work where the terminal reports them; inside tmux, set `set -g mouse on`. `NO_COLOR=1` turns colors off.
 
@@ -418,6 +464,7 @@ Commands that need a project or workspace take `-w <project>[/<workspace>]`. Wit
 | Command | Does |
 |---------|------|
 | `zimmer` | Open the TUI. |
+| `zimmer version` | Print the zimmer version. |
 | `zimmer init` | Create `~/.zimmer` with example agents, workflows and `.gitignore`. |
 | `zimmer project add <path> [--name <name>]` | Give zimmer access to a git repository. The name defaults to the folder name. |
 | `zimmer project list` | Show projects, their workspaces and the status of each latest run. |
@@ -433,7 +480,7 @@ Commands that need a project or workspace take `-w <project>[/<workspace>]`. Wit
 | `zimmer show <workflow>` | Draw the workflow boxes without running it. |
 | `zimmer check <workflow>` | Validate the workflow and the agents it uses. Exit 0 = valid, 2 = invalid, with one line per error. |
 | `zimmer new <workflow> --description "..." [--project] [--from "..."]` | Create a workflow: shared, or in the current project with `--project`. `--from` asks an agent to draft it from your description. |
-| `zimmer step add <workflow> "<Title>" --agent <id> [--model <m>] [--artifact "..."] [--after <step-id>] [--prompt "..."]` | Add a step at the end, or after `--after`. Without `--prompt`, opens `$EDITOR` for the instructions. |
+| `zimmer step add <workflow> "<Title>" --agent <id> [--model <m>] [--effort <e>] [--description "..."] [--artifact "..."] [--after <step-id>] [--prompt "..."]` | Add a step at the end, or after `--after`. Without `--prompt`, opens `$EDITOR` for the instructions. |
 | `zimmer step rm <workflow> <step-id>` | Remove a step. |
 | `zimmer edit <workflow>` | Open the file in `$EDITOR`, then run `check`. |
 
@@ -469,6 +516,16 @@ A run executes in its own process, the **runner**. The run directory is the only
 - `zimmer stop` sends SIGTERM to the runner, which stops the agent and its child processes.
 - When `run.md` says `running` but its runner pid is gone (crash, reboot), zimmer shows the run as `stale`. `zimmer resume` continues it.
 - `zimmer resume` skips steps with `status: done` and reads their artifacts from `NN-<step-id>.md`. To steer a failed run, edit a finished step's artifact, then resume: the steps that run again get your edited text.
+
+## Releasing
+
+Maintainers publish a version from a clean, pushed `main`:
+
+```sh
+scripts/release.sh 0.2.0
+```
+
+The script runs `go vet` and `go test`, creates and pushes the tag `v0.2.0`, creates the GitHub release with generated notes, and writes `Formula/zimmer.rb` in [anchietajunior/homebrew-tap](https://github.com/anchietajunior/homebrew-tap) with the sha256 of the tag archive. The formula builds zimmer from source and sets `zimmer version` with `-ldflags "-X main.version=<version>"`. When a step fails, run the same command again: it skips the steps that are done. It needs `gh` logged in with write access to both repositories.
 
 ## Not in v0.1
 

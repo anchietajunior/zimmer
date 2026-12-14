@@ -215,3 +215,17 @@ func readTestFile(t *testing.T, path string) string {
 	}
 	return string(content)
 }
+
+func TestBuildCommandPassesStepEffortOrAgentDefault(t *testing.T) {
+	agent := config.Agent{Command: "claude", Args: []string{"--effort", "{{effort}}", "{{prompt}}"}, Effort: "high"}
+	cases := map[string]string{"": "high", "max": "max"}
+	for stepEffort, want := range cases {
+		execution := stepExecution{step: config.Step{Agent: "claude", Effort: stepEffort}, agent: agent}
+
+		command := buildCommand(context.Background(), execution, "the prompt", "")
+
+		if got := strings.Join(command.Args[1:], " "); got != "--effort "+want+" the prompt" {
+			t.Errorf("step effort %q: args = %q", stepEffort, got)
+		}
+	}
+}

@@ -149,6 +149,82 @@ func TestAddAndRemoveStep(t *testing.T) {
 	}
 }
 
+func TestUpdateStepRenamesPlaceholdersAndKeepsOtherConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "flow.md")
+	writeFile(t, path, "## Plan\n```yaml\nagent: claude\ntimeout: 30m\n```\n{{task}}\n\n## Code\n```yaml\nagent: codex\n```\nDo {{plan}} and {{ plan }}.\n")
+
+	err := UpdateStep(path, "plan", Step{Title: "Design", Description: "Plan first.", Agent: "claude", Effort: "high", Instructions: "{{task}}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	workflow, err := LoadWorkflow(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	design := workflow.Steps[0]
+	if design.ID != "design" || design.Description != "Plan first." || design.Effort != "high" || design.Timeout.String() != "30m0s" {
+		t.Fatalf("design = %+v", design)
+	}
+	if workflow.Steps[1].Instructions != "Do {{design}} and {{design}}." {
+		t.Fatalf("code instructions = %q", workflow.Steps[1].Instructions)
+	}
+	if err := UpdateStep(path, "design", Step{Title: "Code", Agent: "claude"}); err == nil {
+		t.Fatal("renaming a step to the id of another step should fail")
+	}
+}
+
+func TestSetNextStepMovesTheChosenStepAfterTheEditedOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "flow.md")
+	writeFile(t, path, "## A\n```yaml\nrun: a\n```\n\n## B\n```yaml\nrun: b\n```\n\n## C\n```yaml\nrun: c\n```\n\n## D\n```yaml\nrun: d\n```\n")
+	order := func() string {
+		workflow, err := LoadWorkflow(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(workflow.StepTitles(), "")
+	}
+
+	steps := []struct{ id, nextID, want string }{
+		{"a", "c", "ACBD"},
+		{"d", "a", "CBDA"},
+		{"c", "", "BDAC"},
+		{"b", "d", "BDAC"},
+	}
+	for _, step := range steps {
+		if err := SetNextStep(path, step.id, step.nextID); err != nil {
+			t.Fatal(err)
+		}
+		if got := order(); got != step.want {
+			t.Fatalf("after next(%s) = %q: order %s, want %s", step.id, step.nextID, got, step.want)
+		}
+	}
+	if err := SetNextStep(path, "a", "a"); err == nil {
+		t.Fatal("a step cannot be its own next step")
+	}
+}
+
+func TestCheckWorkflowChecksEffort(t *testing.T) {
+	agents := []Agent{
+		{ID: "claude", Command: "claude", Args: []string{"--effort", "{{effort}}", "{{prompt}}"}},
+		{ID: "gemini", Command: "gemini", Args: []string{"{{prompt}}"}},
+	}
+	workflow, err := ParseWorkflow("effort", "## Plan\n```yaml\nagent: claude\n```\n\n## Code\n```yaml\nagent: gemini\neffort: high\n```\n\n## Review\n```yaml\nagent: claude\neffort: max\n```\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	problems := CheckWorkflow(workflow, agents)
+
+	wanted := []string{
+		`step "Plan": set effort, because agent "claude" has no default effort`,
+		`step "Code": effort is set, but agent "gemini" has no {{effort}} in its args`,
+	}
+	if !slices.Equal(problems, wanted) {
+		t.Fatalf("problems = %v, want %v", problems, wanted)
+	}
+}
+
 func TestFindWorkflowPrefersProjectWorkflow(t *testing.T) {
 	home := Home{Dir: t.TempDir()}
 	writeFile(t, filepath.Join(home.SharedWorkflowsDir(), "simple.md"), "---\ndescription: shared\n---\n")

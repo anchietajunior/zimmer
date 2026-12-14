@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	overviewHints  = "enter open   n new task   r new run here   / jump   p add project   q quit"
+	overviewHints  = "enter open   n new task   r new run here   w new workspace   e workflows   / jump   p add project   q quit"
 	workspaceHints = "enter or click: open step   ←/→ step   s stop   r resume or new run   esc back   q quit"
 	stepHints      = "esc back   tab Live/Prompt/Artifact   ↑/↓ scroll   ←/→ previous/next step   r retry   q quit"
 )
@@ -30,6 +30,14 @@ func (model Model) View() string {
 		body, hints = model.jumpForm.view(), jumpHints
 	case model.overlay == overlayAddProject:
 		body, hints = model.addProjectView(), addProjectHints
+	case model.overlay == overlayForm:
+		body, hints = model.form.view(), model.form.hints()
+	case model.level == levelWorkflows:
+		body, _ = model.workflowsBody()
+		hints = workflowsHints
+	case model.level == levelBuilder:
+		body, _ = model.builderBody()
+		hints = builderHints
 	case model.level == levelOverview:
 		body, _ = model.overviewBody()
 		hints = overviewHints

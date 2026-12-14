@@ -18,6 +18,7 @@ const (
 type box struct {
 	lines    []string
 	selected bool
+	failed   bool
 }
 
 type rect struct {
@@ -43,6 +44,9 @@ func renderBox(item box) []string {
 	if item.selected {
 		border = heavyBorder
 		borderStyle = accentStyle
+	}
+	if item.failed {
+		borderStyle = failedStyle
 	}
 	contentWidth := boxInnerWidth - 1
 	lines := []string{borderStyle.Render(border.topLeft + strings.Repeat(border.horizontal, boxInnerWidth) + border.topRight)}
@@ -117,11 +121,7 @@ func agentLabel(step config.Step, model string) string {
 func RenderWorkflow(workflow config.Workflow, agents []config.Agent, width int) string {
 	items := make([]box, len(workflow.Steps))
 	for index, step := range workflow.Steps {
-		model := step.Model
-		if agent, found := config.FindAgent(agents, step.Agent); found && model == "" {
-			model = agent.Model
-		}
-		items[index] = box{lines: []string{boldStyle.Render(step.Title), mutedStyle.Render(agentLabel(step, model))}}
+		items[index] = box{lines: []string{boldStyle.Render(step.Title), mutedStyle.Render(agentLabel(step, modelOrAgentDefault(step, agents)))}}
 	}
 	lines, _ := renderBoxGrid(items, width, 0)
 	return strings.Join(lines, "\n")

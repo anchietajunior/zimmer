@@ -29,6 +29,15 @@ func FillPlaceholders(text string, values map[string]string) string {
 	})
 }
 
+func renamePlaceholder(text string, from string, to string) string {
+	return placeholderPattern.ReplaceAllStringFunc(text, func(placeholder string) string {
+		if placeholderPattern.FindStringSubmatch(placeholder)[1] != from {
+			return placeholder
+		}
+		return "{{" + to + "}}"
+	})
+}
+
 func Slug(text string) string {
 	var builder strings.Builder
 	separatorPending := false

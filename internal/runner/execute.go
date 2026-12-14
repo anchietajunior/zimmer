@@ -198,6 +198,7 @@ func buildCommand(ctx context.Context, execution stepExecution, prompt string, a
 	values := map[string]string{
 		config.PlaceholderPrompt:       prompt,
 		config.PlaceholderModel:        resolvedModel(execution.step, execution.agent),
+		config.PlaceholderEffort:       resolvedEffort(execution.step, execution.agent),
 		config.PlaceholderArtifactFile: artifactFile,
 	}
 	args := make([]string, len(execution.agent.Args))
@@ -240,6 +241,13 @@ func resolvedModel(step config.Step, agent config.Agent) string {
 		return step.Model
 	}
 	return agent.Model
+}
+
+func resolvedEffort(step config.Step, agent config.Agent) string {
+	if step.Effort != "" {
+		return step.Effort
+	}
+	return agent.Effort
 }
 
 func exitCodeOf(runError error) int {

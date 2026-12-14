@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
@@ -30,10 +31,14 @@ const (
 //go:embed templates
 var templates embed.FS
 
+// The Homebrew formula sets it: -ldflags "-X main.version=<version>".
+var version = ""
+
 const usage = `zimmer: conduct the AI agents on your machine from the terminal.
 
 Usage:
   zimmer                                   open the TUI
+  zimmer version                           print the zimmer version
   zimmer init                              create ~/.zimmer with example agents and workflows
   zimmer project add <path> [--name <n>]   give zimmer access to a git repository
   zimmer project list | rm <name>
@@ -44,7 +49,8 @@ Usage:
   zimmer runs | resume <run-id> | stop <run-id>
   zimmer list | show <workflow> | check <workflow> | edit <workflow>
   zimmer new <workflow> --description "..." [--project]
-  zimmer step add <workflow> "<Title>" --agent <id> [--model <m>] [--artifact "..."] [--after <id>] [--prompt "..."]
+  zimmer step add <workflow> "<Title>" --agent <id> [--model <m>] [--effort <e>] [--description "..."]
+                  [--artifact "..."] [--after <id>] [--prompt "..."]
   zimmer step add <workflow> "<Title>" --run "<command>" [--after <id>]
   zimmer step rm <workflow> <step-id>
 
@@ -98,6 +104,9 @@ func run(args []string) int {
 		return commandEdit(home, rest)
 	case "runner":
 		return commandRunner(home, rest)
+	case "version", "--version":
+		fmt.Println("zimmer " + versionText())
+		return exitOK
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return exitOK
@@ -136,6 +145,17 @@ func commandInit(home config.Home) int {
 	}
 	fmt.Println("\nNext: zimmer project add <path-to-a-git-repository>")
 	return exitOK
+}
+
+func versionText() string {
+	if version != "" {
+		return version
+	}
+	info, found := debug.ReadBuildInfo()
+	if !found {
+		return "(devel)"
+	}
+	return strings.TrimPrefix(info.Main.Version, "v")
 }
 
 func commandRunner(home config.Home, args []string) int {

@@ -13,16 +13,18 @@ import (
 const (
 	PlaceholderPrompt       = "prompt"
 	PlaceholderModel        = "model"
+	PlaceholderEffort       = "effort"
 	PlaceholderArtifactFile = "artifact_file"
 )
 
-var agentPlaceholders = []string{PlaceholderPrompt, PlaceholderModel, PlaceholderArtifactFile}
+var agentPlaceholders = []string{PlaceholderPrompt, PlaceholderModel, PlaceholderEffort, PlaceholderArtifactFile}
 
 type Agent struct {
 	ID      string   `yaml:"-"`
 	Command string   `yaml:"command"`
 	Args    []string `yaml:"args"`
 	Model   string   `yaml:"model"`
+	Effort  string   `yaml:"effort"`
 }
 
 func LoadAgents(path string) ([]Agent, error) {

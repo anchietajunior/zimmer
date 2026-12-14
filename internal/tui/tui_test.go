@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,5 +98,91 @@ func TestBoxGridWrapsToTheTerminalWidth(t *testing.T) {
 	}
 	if len(lines) != 6 {
 		t.Fatalf("got %d lines, want two rows of 3", len(lines))
+	}
+}
+
+func press(model Model, keys ...tea.KeyMsg) Model {
+	for _, key := range keys {
+		updated, _ := model.Update(key)
+		model = updated.(Model)
+	}
+	return model
+}
+
+func typed(text string) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)}
+}
+
+func builderTestModel(t *testing.T) (Model, string) {
+	t.Helper()
+	model := testModel()
+	model.home = config.Home{Dir: t.TempDir()}
+	model.state.agents = []config.Agent{{ID: "claude", Command: "claude", Args: []string{"{{prompt}}"}}}
+	path := filepath.Join(model.home.SharedWorkflowsDir(), "flow.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "---\ndescription: Test flow.\n---\n\n## Plan\n```yaml\nagent: claude\n```\n{{task}}\n\n## Code\n```yaml\nagent: claude\n```\n{{task}}\n\n## Review\n```yaml\nagent: claude\n```\n{{task}}\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return press(model, typed("e"), tea.KeyMsg{Type: tea.KeyEnter}), path
+}
+
+func stepOrder(t *testing.T, path string) string {
+	t.Helper()
+	workflow, err := config.LoadWorkflow(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(workflow.StepTitles(), ",")
+}
+
+func TestBuilderChangesTheNextStepOfAStep(t *testing.T) {
+	model, path := builderTestModel(t)
+	if model.level != levelBuilder || len(model.builder.workflow.Steps) != 3 {
+		t.Fatalf("e then enter should open the builder on flow, level %d", model.level)
+	}
+
+	model = press(model, tea.KeyMsg{Type: tea.KeyRight}, tea.KeyMsg{Type: tea.KeyEnter})
+	if model.overlay != overlayForm || model.form.stepID != "code" {
+		t.Fatalf("enter should edit the selected step, got overlay %d step %q", model.overlay, model.form.stepID)
+	}
+	if model.form.value(fieldKeyNext) != "review" {
+		t.Fatalf("the next step of Code should start as Review, got %q", model.form.value(fieldKeyNext))
+	}
+	model.form.focus(len(model.form.fields) - 1)
+	model = press(model, tea.KeyMsg{Type: tea.KeyLeft}, tea.KeyMsg{Type: tea.KeyCtrlS})
+
+	if model.overlay != overlayNone {
+		t.Fatalf("ctrl+s should save and close the form, notice %q", model.notice)
+	}
+	if got := stepOrder(t, path); got != "Code,Plan,Review" {
+		t.Fatalf("after choosing Plan as the next step of Code: %s", got)
+	}
+	if step, _ := model.selectedBuilderStep(); step.ID != "code" {
+		t.Fatalf("the saved step should stay selected, got %q", step.ID)
+	}
+}
+
+func TestBuilderAddsAndDeletesSteps(t *testing.T) {
+	model, path := builderTestModel(t)
+
+	model = press(model, typed("a"), typed("QA"), tea.KeyMsg{Type: tea.KeyCtrlS})
+	if got := stepOrder(t, path); got != "Plan,QA,Code,Review" {
+		t.Fatalf("a new step goes after the selected one: %s", got)
+	}
+	workflow, _ := config.LoadWorkflow(path)
+	if workflow.Steps[1].Agent != "claude" {
+		t.Fatalf("a new step should use the first agent, got %+v", workflow.Steps[1])
+	}
+
+	model = press(model, typed("x"))
+	if got := stepOrder(t, path); got != "Plan,QA,Code,Review" {
+		t.Fatalf("one x should only ask for confirmation: %s", got)
+	}
+	press(model, typed("x"))
+	if got := stepOrder(t, path); got != "Plan,Code,Review" {
+		t.Fatalf("x twice should delete the selected step: %s", got)
 	}
 }

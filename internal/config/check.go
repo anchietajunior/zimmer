@@ -56,6 +56,12 @@ func checkStepExecutor(step Step, agents []Agent, checkedAgents map[string]bool)
 	if agent.Uses(PlaceholderModel) && step.Model == "" && agent.Model == "" {
 		problems = append(problems, fmt.Sprintf("step %q: set model, because agent %q has no default model", step.Title, agent.ID))
 	}
+	if agent.Uses(PlaceholderEffort) && step.Effort == "" && agent.Effort == "" {
+		problems = append(problems, fmt.Sprintf("step %q: set effort, because agent %q has no default effort", step.Title, agent.ID))
+	}
+	if step.Effort != "" && !agent.Uses(PlaceholderEffort) {
+		problems = append(problems, fmt.Sprintf("step %q: effort is set, but agent %q has no {{effort}} in its args", step.Title, agent.ID))
+	}
 	return problems
 }
 

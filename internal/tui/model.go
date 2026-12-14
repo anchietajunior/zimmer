@@ -16,6 +16,8 @@ const (
 	levelOverview level = iota
 	levelWorkspace
 	levelStep
+	levelWorkflows
+	levelBuilder
 )
 
 type stepTab int
@@ -35,6 +37,7 @@ const (
 	overlayTask
 	overlayJump
 	overlayAddProject
+	overlayForm
 )
 
 const (
@@ -69,6 +72,13 @@ type Model struct {
 	jumpForm     jumpForm
 	pathInput    textinput.Model
 	notice       string
+
+	workflowsProject string
+	workflows        []config.Workflow
+	selectedWorkflow int
+	builder          builderState
+	form             fieldForm
+	pendingDeleteID  string
 }
 
 type snapshotTickMsg struct{}
@@ -134,7 +144,11 @@ func (model Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return model, loadSnapshotCmd(model.home)
 	case editorDoneMsg:
-		model.taskForm.applyEditorResult(msg)
+		if model.overlay == overlayForm {
+			model.form.applyEditorResult(msg)
+		} else {
+			model.taskForm.applyEditorResult(msg)
+		}
 		return model, nil
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {

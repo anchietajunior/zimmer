@@ -18,6 +18,10 @@ func (model Model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return model.updateOverviewKey(msg)
 	case levelWorkspace:
 		return model.updateWorkspaceKey(msg)
+	case levelWorkflows:
+		return model.updateWorkflowsKey(msg)
+	case levelBuilder:
+		return model.updateBuilderKey(msg)
 	default:
 		return model.updateStepKey(msg)
 	}
@@ -39,6 +43,10 @@ func (model Model) updateOverviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		model.openTaskForm(false)
 	case "p":
 		model.openAddProject()
+	case "w":
+		model.openNewWorkspaceForm()
+	case "e":
+		model.openWorkflows()
 	}
 	return model, nil
 }
@@ -145,6 +153,28 @@ func (model Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		for index, area := range areas {
 			if area.contains(msg.X, msg.Y) {
 				model.zoomIntoStep(index)
+			}
+		}
+	case levelWorkflows:
+		if clickedBack {
+			model.level = levelOverview
+			return model, nil
+		}
+		_, indexAtLine := model.workflowsBody()
+		if index, found := indexAtLine[msg.Y]; found {
+			model.openBuilder(model.workflows[index])
+		}
+	case levelBuilder:
+		if clickedBack {
+			model.reloadWorkflows()
+			model.level = levelWorkflows
+			return model, nil
+		}
+		_, areas := model.builderBody()
+		for index, area := range areas {
+			if area.contains(msg.X, msg.Y) {
+				model.builder.selected = index
+				model.openStepForm(false)
 			}
 		}
 	case levelStep:

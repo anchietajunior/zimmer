@@ -163,6 +163,8 @@ func (model Model) updateOverlay(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return model.updateTaskForm(msg)
 	case overlayJump:
 		return model.updateJump(msg)
+	case overlayForm:
+		return model.updateFieldForm(msg)
 	default:
 		return model.updateAddProject(msg)
 	}
@@ -177,6 +179,8 @@ func (model Model) forwardToOverlay(msg tea.Msg) (tea.Model, tea.Cmd) {
 		model.jumpForm.query, command = model.jumpForm.query.Update(msg)
 	case overlayAddProject:
 		model.pathInput, command = model.pathInput.Update(msg)
+	case overlayForm:
+		return model.forwardToFieldForm(msg)
 	}
 	return model, command
 }

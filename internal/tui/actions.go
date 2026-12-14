@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"github.com/anchietajunior/zimmer/internal/config"
 	"github.com/anchietajunior/zimmer/internal/launch"
 	"github.com/anchietajunior/zimmer/internal/project"
@@ -77,5 +79,19 @@ func addProjectCmd(home config.Home, path string) tea.Cmd {
 			return actionDoneMsg{notice: err.Error()}
 		}
 		return actionDoneMsg{notice: "added project " + added.Name}
+	}
+}
+
+func newWorkspaceCmd(target project.Project, name string) tea.Cmd {
+	return func() tea.Msg {
+		workspace, report, err := target.NewWorkspace(config.Slug(name), "")
+		if err != nil {
+			return actionDoneMsg{notice: err.Error()}
+		}
+		notice := "created workspace " + target.Name + "/" + workspace.Name
+		if len(report) > 0 {
+			notice += " · " + strings.Join(report, ", ")
+		}
+		return actionDoneMsg{notice: notice}
 	}
 }

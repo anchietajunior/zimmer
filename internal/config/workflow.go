@@ -23,8 +23,10 @@ type Workflow struct {
 type Step struct {
 	ID           string
 	Title        string
+	Description  string
 	Agent        string
 	Model        string
+	Effort       string
 	Artifact     string
 	Run          string
 	Timeout      time.Duration
@@ -33,11 +35,13 @@ type Step struct {
 }
 
 type stepConfig struct {
-	Agent    string `yaml:"agent,omitempty"`
-	Model    string `yaml:"model,omitempty"`
-	Artifact string `yaml:"artifact,omitempty"`
-	Run      string `yaml:"run,omitempty"`
-	Timeout  string `yaml:"timeout,omitempty"`
+	Description string `yaml:"description,omitempty"`
+	Agent       string `yaml:"agent,omitempty"`
+	Model       string `yaml:"model,omitempty"`
+	Effort      string `yaml:"effort,omitempty"`
+	Artifact    string `yaml:"artifact,omitempty"`
+	Run         string `yaml:"run,omitempty"`
+	Timeout     string `yaml:"timeout,omitempty"`
 }
 
 type workflowFrontmatter struct {
@@ -76,8 +80,10 @@ func parseStep(section markdoc.Section) Step {
 		step.ConfigError = explainYAMLError(err)
 		return step
 	}
+	step.Description = config.Description
 	step.Agent = config.Agent
 	step.Model = config.Model
+	step.Effort = config.Effort
 	step.Artifact = config.Artifact
 	step.Run = config.Run
 	if config.Timeout != "" {

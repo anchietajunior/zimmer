@@ -113,9 +113,6 @@ func commandNew(home config.Home, args []string) int {
 		return usageError(`new <workflow> --description "..." [--project] [-w <project>]`)
 	}
 	name := positionals[0]
-	if name != config.Slug(name) {
-		return fail(fmt.Errorf("workflow name %q must use lowercase letters, digits and -", name))
-	}
 	dir := home.SharedWorkflowsDir()
 	if *inProject {
 		target, err := resolveProject(home, *location)
@@ -153,13 +150,15 @@ func commandStepAdd(home config.Home, args []string) int {
 	step := config.Step{}
 	flags.StringVar(&step.Agent, "agent", "", "agent id from agents.md")
 	flags.StringVar(&step.Model, "model", "", "model passed to the agent")
+	flags.StringVar(&step.Effort, "effort", "", "effort passed to the agent")
+	flags.StringVar(&step.Description, "description", "", "one line for humans about the step")
 	flags.StringVar(&step.Artifact, "artifact", "", "what the step must hand to later steps")
 	flags.StringVar(&step.Run, "run", "", "shell command, in place of an agent")
 	flags.StringVar(&step.Instructions, "prompt", "", "step instructions (default: open $EDITOR)")
 	after := flags.String("after", "", "insert after this step id")
 	positionals, err := parseArgs(flags, args)
 	if err != nil || len(positionals) != 2 {
-		return usageError(`step add <workflow> "<Title>" --agent <id> [--model <m>] [--artifact "..."] [--after <step-id>] [--prompt "..."]`)
+		return usageError(`step add <workflow> "<Title>" --agent <id> [--model <m>] [--effort <e>] [--description "..."] [--artifact "..."] [--after <step-id>] [--prompt "..."]`)
 	}
 	step.Title = positionals[1]
 	workflow, err := home.FindWorkflow(optionalProjectName(home, *location), positionals[0])
